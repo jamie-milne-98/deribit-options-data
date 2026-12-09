@@ -1,0 +1,44 @@
+name: Deribit options snapshot
+
+on:
+  schedule:
+    - cron: "17 8 * * *"   # 08:17 UTC daily, just after Deribit's 08:00 expiry
+  workflow_dispatch:        # adds the "Run workflow" button
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deribit-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch snapshot
+        run: python scripts/fetch_deribit.py
+
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "No new data to commit"
+            exit 0
+          fi
+          git commit -m "Deribit snapshot $(date -u +%Y-%m-%d)"
+          git pull --rebase
+          git push
